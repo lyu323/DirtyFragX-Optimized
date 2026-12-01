@@ -236,7 +236,7 @@ public class RunActivity extends AppCompatActivity implements IReporter {
         String log = logBuffer.length() > 0 ? logBuffer.toString() : readLastLog();
         // 历史优化：TIMEOUT / Exec format error / File exists 的原始证据在 dmesg 里。
         try {
-            java.io.Process p = Runtime.getRuntime().exec(
+            Process p = Runtime.getRuntime().exec(
                     new String[]{"sh", "-c",
                             "dmesg 2>&1 | grep -iE 'version magic|insmod|dfroot|kernelsu|exec format|denied|audit' | tail -30"});
             java.io.BufferedReader br = new java.io.BufferedReader(
