@@ -31,7 +31,7 @@ push 到 `main` 自动触发 `.github/workflows/build.yml`：
 
 ## 用法
 
-1. 安装 APK（与官方同包名 `df.root`，可覆盖官方版；**覆盖安装别卸载**，否则 UID 变了要重新授权）
+1. 安装 APK（与官方同包名 `df.root`）。**本版用自己仓库的 keystore 签名，与官方 Release 签名不同，必须先卸载官方版再安装**，否则会报签名冲突。卸载会换 UID，管理器里给 `df.root` 的授权需要重新给一次（DirtyFragX 自身提权不依赖该授权）。
 2. 点「SU 管理器」卡 → 在分组列表里选你的管理器，或填包名 + ksud 库名
    - SukiSU Ultra / Nova 常见：`com.sukisu.ultra` + `libBugly_Native.so`
    - 若库名每次构建随机化，用 `tools/配套工具/SU管理器自选与诊断.apk` 扫描真实文件名
