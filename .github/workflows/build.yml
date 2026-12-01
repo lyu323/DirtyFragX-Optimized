@@ -1,0 +1,69 @@
+name: Build DirtyFragX APK
+
+# 直接用仓库里已提交的 8 个 dfroot-*.ko（官方 README 说明本分支不需要 DDK），
+# 省掉上游 build-lkms 的 DDK 容器矩阵；构建产物同时上传 Artifact、commit 回仓库。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform / build-tools / NDK / CMake
+        run: |
+          sdkmanager --install "platforms;android-37" "build-tools;35.0.0" \
+                     "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+          yes | sdkmanager --licenses || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify bundled LKMs are present
+        run: |
+          ls -l app/src/main/jni/ko/
+          test "$(ls app/src/main/jni/ko/*.ko | wc -l)" -eq 8
+
+      - name: Build release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Stage and inspect APK
+        run: |
+          cp app/build/outputs/apk/release/dirtyfragx.apk DirtyFragX_优化版.apk
+          ls -lh DirtyFragX_优化版.apk
+          sha256sum DirtyFragX_优化版.apk
+          echo "--- native libs ---"
+          unzip -l DirtyFragX_优化版.apk | grep -E 'libdfroot|libbootstrap|classes.dex' || true
+          test $(stat -c%s DirtyFragX_优化版.apk) -gt 3000000
+
+      - name: Commit APK back to repo (for direct download)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f DirtyFragX_优化版.apk
+          git commit -m "ci: build DirtyFragX APK [skip ci]" || echo "no change"
+          git push
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DirtyFragX-APK
+          path: DirtyFragX_优化版.apk
+          if-no-files-found: error

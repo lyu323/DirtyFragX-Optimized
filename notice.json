@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "title": "DirtyFragX · 自选管理器优化版",
+  "content": "基于官方 DirtyFragX v2.1.0，仅做增量优化：\n· 分组自选 KSU / 面具，支持自定义包名与改名后的 ksud 库名（修复 SukiSU Nova 扫不到）\n· 长按「开始运行」查看 iQOO Neo8 只读运行前预检\n· 复制运行日志附带 dmesg\n\n提权链、8 个内核模块与原有设置全部保持官方原样。\n注意：vivo / iQOO Neo8 内核 vermagic 带私有 vivo 尾串，内置标准 GKI ko 缺该尾串，insmod 会被拒；请先跑预检，别直接白等 TIMEOUT。"
+}
