@@ -1,7 +1,8 @@
 name: Build DirtyFragX APK
 
 # 直接用仓库里已提交的 8 个 dfroot-*.ko（官方 README 说明本分支不需要 DDK），
-# 省掉上游 build-lkms 的 DDK 容器矩阵；构建产物同时上传 Artifact、commit 回仓库。
+# 省掉上游 build-lkms 的 DDK 容器矩阵。GitHub runner 自带 Android SDK，
+# 不再使用外部 setup-android action（它会因下载失败中断整个 job）。
 on:
   push:
     branches: [main]
@@ -22,14 +23,34 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Inspect preinstalled Android SDK
+        id: sdk
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls -d /usr/local/lib/android/sdk 2>/dev/null || true
+          find "$ANDROID_HOME" -maxdepth 2 -name sdkmanager -type f 2>/dev/null | head -5
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          echo "sdkmanager: $(command -v sdkmanager || echo not-in-PATH)"
 
       - name: Install platform / build-tools / NDK / CMake
         run: |
-          sdkmanager --install "platforms;android-37" "build-tools;35.0.0" \
-                     "build-tools;36.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
-          yes | sdkmanager --licenses || true
+          SDKM="$(command -v sdkmanager || true)"
+          if [ -z "$SDKM" ]; then
+            SDKM="$(find "$ANDROID_HOME" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | head -1)"
+          fi
+          echo "using sdkmanager: $SDKM"
+          if [ -n "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+            "$SDKM" --install "platforms;android-37" "build-tools;35.0.0" \
+                              "ndk;27.0.12077973" "cmake;3.22.1" || true
+          fi
+          echo "--- platforms ---"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          echo "--- ndk ---"
+          ls "$ANDROID_HOME/ndk" 2>/dev/null || true
+          echo "--- cmake ---"
+          ls "$ANDROID_HOME/cmake" 2>/dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -40,28 +61,36 @@ jobs:
           test "$(ls app/src/main/jni/ko/*.ko | wc -l)" -eq 8
 
       - name: Build release APK
+        id: build
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          echo "gradle exit: ${PIPESTATUS[0]}"
+          exit ${PIPESTATUS[0]}
 
       - name: Stage and inspect APK
+        if: steps.build.outcome == 'success'
         run: |
           cp app/build/outputs/apk/release/dirtyfragx.apk DirtyFragX_优化版.apk
           ls -lh DirtyFragX_优化版.apk
           sha256sum DirtyFragX_优化版.apk
-          echo "--- native libs ---"
-          unzip -l DirtyFragX_优化版.apk | grep -E 'libdfroot|libbootstrap|classes.dex' || true
+          echo "--- APK contents ---"
+          unzip -l DirtyFragX_优化版.apk | grep -E 'libdfroot|libbootstrap|classes.dex|AndroidManifest' || true
           test $(stat -c%s DirtyFragX_优化版.apk) -gt 3000000
 
-      - name: Commit APK back to repo (for direct download)
+      - name: Commit APK and build log back to repo
+        if: always()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f DirtyFragX_优化版.apk
-          git commit -m "ci: build DirtyFragX APK [skip ci]" || echo "no change"
-          git push
+          git add -f build.log || true
+          git add -f DirtyFragX_优化版.apk || true
+          git commit -m "ci: build output [skip ci]" || echo "no change"
+          git push || true
 
       - name: Upload artifact
+        if: steps.build.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: DirtyFragX-APK
